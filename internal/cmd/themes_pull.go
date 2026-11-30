@@ -14,12 +14,15 @@ import (
 type ThemePullCmd struct {
 	Theme      string `help:"Override theme from nimbu.yml"`
 	LiquidOnly bool   `help:"Only download liquid resources" name:"liquid-only"`
+	OutputDir  string `help:"Write files under this directory instead of the project"`
 }
 
 // Run executes the pull command.
 func (c *ThemePullCmd) Run(ctx context.Context, flags *RootFlags) error {
-	if err := requireWrite(flags, "pull theme files"); err != nil {
-		return err
+	if c.OutputDir == "" {
+		if err := requireWrite(flags, "pull theme files"); err != nil {
+			return err
+		}
 	}
 
 	projectRoot, projectCfg, warnings, err := resolveThemeProjectConfig()
@@ -38,7 +41,14 @@ func (c *ThemePullCmd) Run(ctx context.Context, flags *RootFlags) error {
 	if err != nil {
 		return err
 	}
-	client, err := GetAPIClientWithSite(ctx, site)
+	outputDir, err := openPullOutputDir(flags, projectRoot, c.OutputDir)
+	if err != nil {
+		return err
+	}
+	if outputDir != nil {
+		defer func() { _ = outputDir.Close() }()
+	}
+	client, err := getPullAPIClient(ctx, site)
 	if err != nil {
 		return err
 	}
@@ -50,7 +60,10 @@ func (c *ThemePullCmd) Run(ctx context.Context, flags *RootFlags) error {
 		}
 	}()
 
-	result, err := themes.RunPull(ctx, client, resolved, themes.Options{LiquidOnly: c.LiquidOnly})
+	result, err := themes.RunPull(ctx, client, resolved, themes.PullOptions{
+		Options:   themes.Options{LiquidOnly: c.LiquidOnly},
+		OutputDir: outputDir,
+	})
 	if err != nil {
 		return finishSyncTimelineError(tl, result.TimelineRendered, err)
 	}

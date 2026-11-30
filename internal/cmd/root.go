@@ -395,9 +395,13 @@ const (
 
 // GetAPIClient creates an API client from context.
 func GetAPIClient(ctx context.Context) (*api.Client, error) {
+	return getAPIClient(ctx, true)
+}
+
+func getAPIClient(ctx context.Context, refresh bool) (*api.Client, error) {
 	flags := ctx.Value(rootFlagsKey{}).(*RootFlags)
 
-	client, err := newAuthenticatedClient(ctx, flags.APIURL)
+	client, err := newAuthenticatedClient(ctx, flags.APIURL, refresh)
 	if err != nil {
 		if errors.Is(err, auth.ErrNoToken) {
 			return nil, fmt.Errorf("%w: run 'nimbu auth login' first", auth.ErrNoToken)
@@ -435,7 +439,7 @@ func GetAPIClientWithBaseURL(ctx context.Context, baseURL, site string) (*api.Cl
 		apiURL = flags.APIURL
 	}
 
-	client, err := newAuthenticatedClient(ctx, apiURL)
+	client, err := newAuthenticatedClient(ctx, apiURL, true)
 	if err != nil {
 		if errors.Is(err, auth.ErrNoToken) {
 			return nil, fmt.Errorf("%w for %s: run 'NIMBU_API_URL=%s nimbu auth login' first", auth.ErrNoToken, apiURL, apiURL)

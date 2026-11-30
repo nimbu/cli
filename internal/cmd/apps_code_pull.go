@@ -11,14 +11,17 @@ import (
 
 // AppsCodePullCmd pulls remote app code files into the configured local app directory.
 type AppsCodePullCmd struct {
-	App   string   `help:"Configured local app name"`
-	Files []string `help:"Remote or project-relative file subset; commas split multiple files" name:"only"`
+	App       string   `help:"Configured local app name"`
+	Files     []string `help:"Remote or project-relative file subset; commas split multiple files" name:"only"`
+	OutputDir string   `help:"Write files under this directory instead of the project"`
 }
 
 // Run executes apps code pull.
 func (c *AppsCodePullCmd) Run(ctx context.Context, flags *RootFlags) error {
-	if err := requireWrite(flags, "pull app code"); err != nil {
-		return err
+	if c.OutputDir == "" {
+		if err := requireWrite(flags, "pull app code"); err != nil {
+			return err
+		}
 	}
 
 	project, err := resolveProjectContext()
@@ -36,12 +39,19 @@ func (c *AppsCodePullCmd) Run(ctx context.Context, flags *RootFlags) error {
 		return err
 	}
 
-	client, err := GetAPIClientWithSite(ctx, site)
+	outputDir, err := openPullOutputDir(flags, project.ProjectRoot, c.OutputDir)
+	if err != nil {
+		return err
+	}
+	if outputDir != nil {
+		defer func() { _ = outputDir.Close() }()
+	}
+	client, err := getPullAPIClient(ctx, site)
 	if err != nil {
 		return err
 	}
 
-	result, err := apps.Pull(ctx, client, app, apps.PullOptions{Only: splitRepeatedCSV(c.Files)})
+	result, err := apps.Pull(ctx, client, app, apps.PullOptions{Only: splitRepeatedCSV(c.Files), OutputDir: outputDir})
 	if err != nil {
 		return fmt.Errorf("pull app code: %w", err)
 	}

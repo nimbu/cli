@@ -10,13 +10,16 @@ import (
 
 // NotificationsPullCmd downloads notifications into content/notifications.
 type NotificationsPullCmd struct {
-	Only []string `help:"Only these notification slugs" name:"only"`
+	Only      []string `help:"Only these notification slugs" name:"only"`
+	OutputDir string   `help:"Write files under this directory instead of the project"`
 }
 
 // Run executes notifications pull.
 func (c *NotificationsPullCmd) Run(ctx context.Context, flags *RootFlags) error {
-	if err := requireWrite(flags, "pull notification templates"); err != nil {
-		return err
+	if c.OutputDir == "" {
+		if err := requireWrite(flags, "pull notification templates"); err != nil {
+			return err
+		}
 	}
 	projectRoot, _, err := resolveProjectRoot()
 	if err != nil {
@@ -26,12 +29,19 @@ func (c *NotificationsPullCmd) Run(ctx context.Context, flags *RootFlags) error 
 	if err != nil {
 		return err
 	}
-	client, err := GetAPIClientWithSite(ctx, site)
+	outputDir, err := openPullOutputDir(flags, projectRoot, c.OutputDir)
+	if err != nil {
+		return err
+	}
+	if outputDir != nil {
+		defer func() { _ = outputDir.Close() }()
+	}
+	client, err := getPullAPIClient(ctx, site)
 	if err != nil {
 		return err
 	}
 
-	result, err := notifications.Pull(ctx, client, notifications.RootPath(projectRoot), setFromSlice(c.Only))
+	result, err := notifications.Pull(ctx, client, notifications.RootPath(projectRoot), outputDir, setFromSlice(c.Only))
 	if err != nil {
 		return err
 	}

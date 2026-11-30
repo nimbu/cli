@@ -62,21 +62,20 @@ func (r *authCredentialResolver) forget() {
 	r.tokens = nil
 }
 
-// newAuthenticatedClient builds an API client for baseURL that authenticates
-// with the credential stored for that host. It is not readonly: callers that
-// honour --readonly add it themselves.
-func newAuthenticatedClient(ctx context.Context, baseURL string) (*api.Client, error) {
+// newAuthenticatedClient builds a client for baseURL. Callers that honour
+// --readonly apply the API write guard themselves.
+func newAuthenticatedClient(ctx context.Context, baseURL string, refresh bool) (*api.Client, error) {
 	flags := ctx.Value(rootFlagsKey{}).(*RootFlags)
 	client := api.New(baseURL, "").
 		WithVersion(version).
 		WithTimeout(flags.Timeout).
 		WithDebug(flags.Debug)
-	return authenticateClient(ctx, client)
+	return authenticateClient(ctx, client, refresh)
 }
 
 // authenticateClient attaches the credential stored for the client's API host:
 // NIMBU_TOKEN, a refreshing OAuth session, or a static API token.
-func authenticateClient(ctx context.Context, client *api.Client) (*api.Client, error) {
+func authenticateClient(ctx context.Context, client *api.Client, refresh bool) (*api.Client, error) {
 	if token := envToken(); token != "" {
 		client.Token = token
 		return client, nil
@@ -85,6 +84,10 @@ func authenticateClient(ctx context.Context, client *api.Client) (*api.Client, e
 	token, err := resolver.Token()
 	if err != nil {
 		return nil, err
+	}
+	if !refresh {
+		client.Token = token
+		return client, nil
 	}
 	session, err := resolver.session(client.BaseURL, client.HTTPClient.Timeout)
 	if err != nil {

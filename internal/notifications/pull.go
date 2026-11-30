@@ -2,16 +2,18 @@ package notifications
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
 
 	"github.com/nimbu/cli/internal/api"
 	"github.com/nimbu/cli/internal/output"
+	"github.com/nimbu/cli/internal/pullfs"
 )
 
 // Pull fetches remote notifications and writes them to disk.
-func Pull(ctx context.Context, client *api.Client, root string, only map[string]struct{}) (PullResult, error) {
+func Pull(ctx context.Context, client *api.Client, root string, outputDir *os.Root, only map[string]struct{}) (PullResult, error) {
 	notifications, err := api.List[api.Notification](ctx, client, "/notifications")
 	if err != nil {
 		return PullResult{}, err
@@ -26,7 +28,14 @@ func Pull(ctx context.Context, client *api.Client, root string, only map[string]
 		selected++
 	}
 	task := output.ProgressFromContext(ctx).Counter("pull notifications", int64(selected))
-	written, err := WriteNotifications(root, notifications, only)
+	var written []string
+	if outputDir == nil {
+		written, err = WriteNotifications(root, notifications, only)
+	} else {
+		dest := pullfs.Directory{Path: outputDir.Name(), Root: outputDir}
+		written, err = writeNotifications(dest, filepath.FromSlash(RelativeRoot), notifications, only)
+		root = RootPath(outputDir.Name())
+	}
 	if err != nil {
 		task.Fail(err)
 		return PullResult{}, err
@@ -53,7 +62,11 @@ func Pull(ctx context.Context, client *api.Client, root string, only map[string]
 
 // WriteNotifications writes remote notifications to the local disk contract.
 func WriteNotifications(root string, notifications []api.Notification, only map[string]struct{}) ([]string, error) {
-	if err := os.MkdirAll(root, 0o755); err != nil {
+	return writeNotifications(pullfs.Directory{Path: root}, ".", notifications, only)
+}
+
+func writeNotifications(dest pullfs.Directory, root string, notifications []api.Notification, only map[string]struct{}) ([]string, error) {
+	if err := dest.MkdirAll(root); err != nil {
 		return nil, err
 	}
 
@@ -68,6 +81,9 @@ func WriteNotifications(root string, notifications []api.Notification, only map[
 				continue
 			}
 		}
+		if !filepath.IsLocal(notification.Slug + ".txt") {
+			return nil, fmt.Errorf("unsafe notification slug %q", notification.Slug)
+		}
 
 		baseContent, err := encodeFrontMatter([]frontMatterField{
 			{Key: "description", Value: notification.Description},
@@ -78,20 +94,20 @@ func WriteNotifications(root string, notifications []api.Notification, only map[
 			return nil, err
 		}
 		basePath := filepath.Join(root, notification.Slug+".txt")
-		if err := os.WriteFile(basePath, baseContent, 0o644); err != nil {
+		if err := dest.WriteFile(basePath, baseContent); err != nil {
 			return nil, err
 		}
-		written = append(written, basePath)
+		written = append(written, filepath.Join(dest.Path, basePath))
 
 		if notification.HTMLEnabled && notification.HTML != "" {
 			htmlPath := filepath.Join(root, notification.Slug+".html")
-			if err := os.WriteFile(htmlPath, []byte(notification.HTML), 0o644); err != nil {
+			if err := dest.WriteFile(htmlPath, []byte(notification.HTML)); err != nil {
 				return nil, err
 			}
-			written = append(written, htmlPath)
+			written = append(written, filepath.Join(dest.Path, htmlPath))
 		}
 
-		wrote, err := writeTranslations(root, notification)
+		wrote, err := writeTranslations(dest, root, notification)
 		if err != nil {
 			return nil, err
 		}
@@ -102,7 +118,7 @@ func WriteNotifications(root string, notifications []api.Notification, only map[
 	return written, nil
 }
 
-func writeTranslations(root string, notification api.Notification) ([]string, error) {
+func writeTranslations(dest pullfs.Directory, root string, notification api.Notification) ([]string, error) {
 	if len(notification.Translations) == 0 {
 		return nil, nil
 	}
@@ -122,9 +138,12 @@ func writeTranslations(root string, notification api.Notification) ([]string, er
 		if text == notification.Text && html == notification.HTML && subject == notification.Subject {
 			continue
 		}
+		if !filepath.IsLocal(locale) {
+			return nil, fmt.Errorf("unsafe notification locale %q", locale)
+		}
 
 		localeRoot := filepath.Join(root, locale)
-		if err := os.MkdirAll(localeRoot, 0o755); err != nil {
+		if err := dest.MkdirAll(localeRoot); err != nil {
 			return nil, err
 		}
 
@@ -133,17 +152,17 @@ func writeTranslations(root string, notification api.Notification) ([]string, er
 			return nil, err
 		}
 		txtPath := filepath.Join(localeRoot, notification.Slug+".txt")
-		if err := os.WriteFile(txtPath, txt, 0o644); err != nil {
+		if err := dest.WriteFile(txtPath, txt); err != nil {
 			return nil, err
 		}
-		written = append(written, txtPath)
+		written = append(written, filepath.Join(dest.Path, txtPath))
 
 		if notification.HTMLEnabled && html != "" {
 			htmlPath := filepath.Join(localeRoot, notification.Slug+".html")
-			if err := os.WriteFile(htmlPath, []byte(html), 0o644); err != nil {
+			if err := dest.WriteFile(htmlPath, []byte(html)); err != nil {
 				return nil, err
 			}
-			written = append(written, htmlPath)
+			written = append(written, filepath.Join(dest.Path, htmlPath))
 		}
 	}
 	return written, nil
