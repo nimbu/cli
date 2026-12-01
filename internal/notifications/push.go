@@ -10,27 +10,28 @@ import (
 	"github.com/nimbu/cli/internal/output"
 )
 
-// BuildNotifications reads disk templates and converts them to API notifications.
-func BuildNotifications(root string, only map[string]struct{}, allowedLocales map[string]struct{}) ([]api.Notification, error) {
-	templates, err := ReadTemplates(root, only, allowedLocales)
+// BuildNotifications reads disk templates and converts them to API
+// notifications. It also returns the non-locale directories it skipped.
+func BuildNotifications(root string, only map[string]struct{}, allowedLocales map[string]struct{}) ([]api.Notification, []string, error) {
+	templates, skipped, err := ReadTemplates(root, only, allowedLocales)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	items := make([]api.Notification, 0, len(templates))
 	for _, template := range templates {
 		items = append(items, template.ToNotification())
 	}
-	return items, nil
+	return items, skipped, nil
 }
 
 // Push uploads local notifications using safe upsert semantics.
 func Push(ctx context.Context, client *api.Client, root string, allowedLocales map[string]struct{}, only map[string]struct{}) (PushResult, error) {
-	items, err := BuildNotifications(root, only, allowedLocales)
+	items, skipped, err := BuildNotifications(root, only, allowedLocales)
 	if err != nil {
 		return PushResult{}, err
 	}
 
-	result := PushResult{Root: root}
+	result := PushResult{Root: root, Skipped: skipped}
 	task := output.ProgressFromContext(ctx).Counter("push notifications", int64(len(items)))
 	for _, notification := range items {
 		task.SetLabel("push " + notification.Slug)

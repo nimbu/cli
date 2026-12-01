@@ -48,6 +48,9 @@ type PushAction struct {
 type PushResult struct {
 	Root    string       `json:"root"`
 	Actions []PushAction `json:"actions"`
+	// Skipped lists subdirectories of Root that are not locale directories
+	// (e.g. Premailer/MJML sources) and were ignored.
+	Skipped []string `json:"skipped,omitempty"`
 }
 
 // ToNotification converts a disk template into the API contract.

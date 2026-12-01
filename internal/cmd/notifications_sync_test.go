@@ -169,3 +169,37 @@ func TestNotificationsPullPlainEscapesPaths(t *testing.T) {
 		t.Fatalf("path not TSV-escaped: %q", got)
 	}
 }
+
+func TestNotificationsPushSkipsPremailerSourceDirectory(t *testing.T) {
+	var puts int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/notifications/confirmation":
+			_, _ = w.Write([]byte(`{"slug":"confirmation"}`))
+		case r.Method == http.MethodPut && r.URL.Path == "/notifications/confirmation":
+			puts++
+			_, _ = w.Write([]byte(`{"slug":"confirmation"}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	ctx, _, errOut := newNotificationSyncTestContext(t, srv.URL)
+	withTempCWD(t, t.TempDir(), func() {
+		root := filepath.Join("content", "notifications")
+		writePullTestFile(t, filepath.Join(root, "confirmation.txt"), "---\ndescription: Confirm\nname: Confirmation\nsubject: Hi\n---\n\nBody")
+		writePullTestFile(t, filepath.Join(root, "source", "confirmation.mjml"), "<mjml></mjml>")
+
+		cmd := &NotificationsPushCmd{Only: []string{"confirmation"}}
+		if err := cmd.Run(ctx, &RootFlags{Site: "demo"}); err != nil {
+			t.Fatalf("run push: %v", err)
+		}
+	})
+	if puts != 1 {
+		t.Fatalf("PUT count = %d, want 1", puts)
+	}
+	if want := "warning: skipped content/notifications/source/ (not a locale directory)"; !strings.Contains(errOut.String(), want) {
+		t.Fatalf("stderr = %q, want %q", errOut.String(), want)
+	}
+}

@@ -993,6 +993,10 @@ Disk layout:
 - `content/notifications/<locale>/<slug>.txt`
 - `content/notifications/<locale>/<slug>.html`
 
+Other subdirectories, such as Premailer/MJML sources in `source/`, are skipped
+with a warning. A directory named like a locale (`xx`, `xx-YY`) that the site
+does not support is an error.
+
 Text templates use YAML front matter:
 
 ```text

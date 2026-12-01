@@ -61,7 +61,7 @@ func TestBuildNotificationsReadsDiskContract(t *testing.T) {
 		t.Fatalf("write locale txt: %v", err)
 	}
 
-	notifications, err := BuildNotifications(root, nil, AllowedLocales([]string{"nl"}))
+	notifications, _, err := BuildNotifications(root, nil, AllowedLocales([]string{"nl"}))
 	if err != nil {
 		t.Fatalf("build notifications: %v", err)
 	}
@@ -85,23 +85,54 @@ func TestReadTemplatesRejectsMissingRequiredFields(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "broken.txt"), []byte("---\nname: Broken\n---\n\nBody"), 0o644); err != nil {
 		t.Fatalf("write txt: %v", err)
 	}
-	_, err := ReadTemplates(root, nil, AllowedLocales(nil))
+	_, _, err := ReadTemplates(root, nil, AllowedLocales(nil))
 	if err == nil || !strings.Contains(err.Error(), "description is missing") {
 		t.Fatalf("expected description error, got %v", err)
 	}
 }
 
 func TestReadTemplatesRejectsUnsupportedLocaleDirectory(t *testing.T) {
-	root := t.TempDir()
-	if err := os.WriteFile(filepath.Join(root, "order_created.txt"), []byte("---\nname: Order created\ndescription: desc\nsubject: Hello\n---\n\nBody"), 0o644); err != nil {
-		t.Fatalf("write base txt: %v", err)
-	}
-	if err := os.MkdirAll(filepath.Join(root, "pirate"), 0o755); err != nil {
-		t.Fatalf("mkdir locale: %v", err)
-	}
+	for _, dir := range []string{"xx", "pt-BR", "zz_ZZ"} {
+		t.Run(dir, func(t *testing.T) {
+			root := t.TempDir()
+			writeLocalTestFile(t, filepath.Join(root, "order_created.txt"), "---\nname: Order created\ndescription: desc\nsubject: Hello\n---\n\nBody")
+			if err := os.MkdirAll(filepath.Join(root, dir), 0o755); err != nil {
+				t.Fatalf("mkdir locale: %v", err)
+			}
 
-	_, err := ReadTemplates(root, nil, AllowedLocales([]string{"nl"}))
-	if err == nil || !strings.Contains(err.Error(), `unsupported locale directory "pirate"`) {
-		t.Fatalf("expected unsupported locale error, got %v", err)
+			_, _, err := ReadTemplates(root, nil, AllowedLocales([]string{"nl"}))
+			if err == nil || !strings.Contains(err.Error(), `unsupported locale directory "`+dir+`"`) {
+				t.Fatalf("expected unsupported locale error, got %v", err)
+			}
+		})
+	}
+}
+
+func TestReadTemplatesSkipsNonLocaleDirectories(t *testing.T) {
+	root := t.TempDir()
+	writeLocalTestFile(t, filepath.Join(root, "confirmation.txt"), "---\nname: Confirmation\ndescription: desc\nsubject: Hello\n---\n\nBody")
+	writeLocalTestFile(t, filepath.Join(root, "fr", "confirmation.txt"), "---\nsubject: Bonjour\n---\n\nCorps")
+	writeLocalTestFile(t, filepath.Join(root, "source", "confirmation.mjml"), "<mjml></mjml>")
+	writeLocalTestFile(t, filepath.Join(root, "premailer", "layout.html"), "<html></html>")
+
+	templates, skipped, err := ReadTemplates(root, nil, AllowedLocales(nil))
+	if err != nil {
+		t.Fatalf("read templates: %v", err)
+	}
+	if len(templates) != 1 || templates[0].Slug != "confirmation" {
+		t.Fatalf("templates = %#v", templates)
+	}
+	if strings.Join(skipped, ",") != "premailer,source" {
+		t.Fatalf("skipped = %v, want [premailer source]", skipped)
+	}
+}
+
+func writeLocalTestFile(t *testing.T, path, contents string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(contents), 0o644); err != nil {
+		t.Fatal(err)
 	}
 }
