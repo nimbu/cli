@@ -978,7 +978,8 @@ writes the same project-relative layout under the chosen directory.
 Relative output paths are resolved from the current working directory.
 
 With `--readonly` or `NIMBU_READONLY`, the output directory must be new or
-empty and resolve outside the project. A readonly pull uses the current access
+empty and resolve outside the project. Without a `nimbu.yml` there is no
+project, so only the new-or-empty rule applies. A readonly pull uses the current access
 token and skips OAuth session refresh. Without readonly mode, pull can overwrite
 files in an existing output directory.
 
