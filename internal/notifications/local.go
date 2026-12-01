@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -45,28 +46,41 @@ func AllowedLocales(siteLocales []string) map[string]struct{} {
 	return allowed
 }
 
-// ReadTemplates reads local notifications from disk.
-func ReadTemplates(root string, only map[string]struct{}, allowedLocales map[string]struct{}) ([]Template, error) {
+// ReadTemplates reads local notifications from disk. It also returns the
+// subdirectories it skipped because they are not locale directories.
+func ReadTemplates(root string, only map[string]struct{}, allowedLocales map[string]struct{}) ([]Template, []string, error) {
 	entries, err := os.ReadDir(root)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+
+	// Collect locale directories before reading any template: os.ReadDir
+	// sorts by name, so "confirmation.txt" comes before "fr/".
+	var locales, skipped []string
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		locale := entry.Name()
+		if strings.HasPrefix(locale, ".") {
+			continue
+		}
+		if _, ok := allowedLocales[locale]; ok {
+			locales = append(locales, locale)
+			continue
+		}
+		if !localeDirPattern.MatchString(locale) {
+			// Premailer/MJML sources and other build inputs live next to
+			// the templates; they are not translations.
+			skipped = append(skipped, locale)
+			continue
+		}
+		return nil, nil, fmt.Errorf("%s: unsupported locale directory %q", root, locale)
 	}
 
 	var templates []Template
-	var locales []string
 	for _, entry := range entries {
-		if entry.IsDir() {
-			locale := entry.Name()
-			if strings.HasPrefix(locale, ".") {
-				continue
-			}
-			if _, ok := allowedLocales[locale]; ok {
-				locales = append(locales, locale)
-				continue
-			}
-			return nil, fmt.Errorf("%s: unsupported locale directory %q", root, locale)
-		}
-		if filepath.Ext(entry.Name()) != ".txt" {
+		if entry.IsDir() || filepath.Ext(entry.Name()) != ".txt" {
 			continue
 		}
 
@@ -79,12 +93,12 @@ func ReadTemplates(root string, only map[string]struct{}, allowedLocales map[str
 
 		template, err := readBaseTemplate(root, slug)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if len(locales) > 0 {
 			template.Translations, err = readTranslations(root, slug, locales)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 		}
 		templates = append(templates, template)
@@ -93,8 +107,13 @@ func ReadTemplates(root string, only map[string]struct{}, allowedLocales map[str
 	sort.SliceStable(templates, func(i, j int) bool {
 		return templates[i].Slug < templates[j].Slug
 	})
-	return templates, nil
+	return templates, skipped, nil
 }
+
+// localeDirPattern matches directory names shaped like a locale ("fr",
+// "pt-BR", "zh_CN"). Such a directory that the site does not support is
+// most likely a typo, so it stays an error instead of being skipped.
+var localeDirPattern = regexp.MustCompile(`^[A-Za-z]{2}(?:[-_][A-Za-z]{2})?$`)
 
 func readBaseTemplate(root, slug string) (Template, error) {
 	path := filepath.Join(root, slug+".txt")

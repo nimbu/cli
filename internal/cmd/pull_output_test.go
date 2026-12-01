@@ -135,6 +135,77 @@ func TestPullOutputDir(t *testing.T) {
 	}
 }
 
+// Without a nimbu.yml there is no project to protect: the cwd is only the
+// fallback root, so readonly pulls may write below it (or into it when empty).
+func TestPullOutputDirWithoutProjectAllowsCwd(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			t.Errorf("pull sent %s %s, want only GET", r.Method, r.URL.Path)
+		}
+		switch r.URL.Path {
+		case "/notifications":
+			_, _ = fmt.Fprint(w, `[{"slug":"welcome","text":"Hello"}]`)
+		case "/themes/storefront":
+			_, _ = fmt.Fprint(w, `{"templates":[{"name":"page.liquid"}]}`)
+		case "/themes/storefront/templates/page.liquid":
+			_, _ = fmt.Fprint(w, `{"code":"{{ content }}"}`)
+		default:
+			t.Errorf("unexpected GET %s", r.URL.Path)
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	for _, command := range []struct {
+		args []string
+		file string
+	}{
+		{[]string{"notifications", "pull"}, "content/notifications/welcome.txt"},
+		{[]string{"themes", "pull", "--theme", "storefront"}, "templates/page.liquid"},
+	} {
+		t.Run(strings.Join(command.args[:2], " "), func(t *testing.T) {
+			for _, tc := range []struct {
+				name   string
+				output string
+				setup  func(t *testing.T, cwd string)
+				hint   string
+			}{
+				{name: "below cwd", output: "notif-live"},
+				{name: "cwd itself", output: "."},
+				{name: "non-empty cwd", output: ".", setup: func(t *testing.T, cwd string) {
+					writePullTestFile(t, filepath.Join(cwd, "notes.txt"), "scratch")
+				}, hint: readonlyPullOutputHint},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+					t.Setenv("NIMBU_TOKEN", "test-token")
+					t.Setenv("NIMBU_READONLY", "false")
+					t.Setenv("NIMBU_PROJECT_DIR", "")
+					cwd := t.TempDir()
+					t.Chdir(cwd)
+					if tc.setup != nil {
+						tc.setup(t, cwd)
+					}
+
+					args := append([]string{"--json", "--readonly", "--apiurl", srv.URL, "--site", "scratch-site"}, command.args...)
+					args = append(args, "--output-dir", tc.output)
+					code, _, stderr := captureExecute(t, args)
+					if tc.hint != "" {
+						assertPullReadonlyError(t, code, stderr, tc.hint)
+						return
+					}
+					if code != 0 {
+						t.Fatalf("exit = %d, stderr = %s", code, stderr)
+					}
+					if _, err := os.Stat(filepath.Join(cwd, tc.output, filepath.FromSlash(command.file))); err != nil {
+						t.Fatalf("pulled file missing: %v", err)
+					}
+				})
+			}
+		})
+	}
+}
+
 func TestPullOutputDirRefusesSymlinkIntoProject(t *testing.T) {
 	proj, _ := pullOutputTestProject(t, "http://127.0.0.1:1")
 	inside := filepath.Join(proj, "empty")

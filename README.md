@@ -368,6 +368,12 @@ response, including every `translations` map. Human and plain output
 recursively overlay the selected locale and fall back to the default value when
 a translated field is absent.
 
+`notifications get --locale xx --json` is the exception: the API always serves
+a notification's top-level fields in the default language, so the CLI returns
+the `xx` translation at top level and adds `locale` and `fallback`. When the
+locale has no translation of its own, `fallback` is `true` and a warning goes to
+stderr in every output mode.
+
 ## Commands
 
 `nimbu --help` is the authoritative list; this is its overview:
@@ -972,7 +978,8 @@ writes the same project-relative layout under the chosen directory.
 Relative output paths are resolved from the current working directory.
 
 With `--readonly` or `NIMBU_READONLY`, the output directory must be new or
-empty and resolve outside the project. A readonly pull uses the current access
+empty and resolve outside the project. Without a `nimbu.yml` there is no
+project, so only the new-or-empty rule applies. A readonly pull uses the current access
 token and skips OAuth session refresh. Without readonly mode, pull can overwrite
 files in an existing output directory.
 
@@ -992,6 +999,10 @@ Disk layout:
 - `content/notifications/<slug>.html`
 - `content/notifications/<locale>/<slug>.txt`
 - `content/notifications/<locale>/<slug>.html`
+
+Other subdirectories, such as Premailer/MJML sources in `source/`, are skipped
+with a warning. A directory named like a locale (`xx`, `xx-YY`) that the site
+does not support is an error.
 
 Text templates use YAML front matter:
 

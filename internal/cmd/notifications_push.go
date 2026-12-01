@@ -41,6 +41,13 @@ func (c *NotificationsPushCmd) Run(ctx context.Context, flags *RootFlags) error 
 	if err != nil {
 		return fmt.Errorf("push notifications: %w", err)
 	}
+	stderr := output.WriterFromContext(ctx).Err
+	for _, dir := range result.Skipped {
+		_, _ = fmt.Fprintf(stderr, "warning: skipped %s/%s/ (not a locale directory)\n", notifications.RelativeRoot, dir)
+	}
+	for _, warning := range result.Warnings {
+		_, _ = fmt.Fprintf(stderr, "warning: %s\n", warning)
+	}
 
 	mode := output.FromContext(ctx)
 	if mode.JSON {

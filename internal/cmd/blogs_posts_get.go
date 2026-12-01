@@ -47,7 +47,7 @@ func (c *BlogPostsGetCmd) Run(ctx context.Context, flags *RootFlags) error {
 		output.FAlways("Slug", post["slug"]),
 		output.FAlways("Title", post["title"]),
 		output.FAlways("Status", post["status"]),
-		output.F("Author", post["author"]),
+		output.F("Author", document.Value.Author.DisplayName()),
 		output.F("Body", post["text_content"]),
 	})
 }

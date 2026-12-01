@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 
 	"github.com/nimbu/cli/internal/api"
+	"github.com/nimbu/cli/internal/config"
 )
 
 const readonlyPullOutputHint = "output dir must be new or empty in readonly mode"
@@ -77,6 +78,14 @@ func resolvePullOutputPath(path string) (string, error) {
 }
 
 func pullOutputInsideProject(projectRoot, dir string) (bool, error) {
+	// Without a nimbu.yml, projectRoot is only the cwd fallback: there is no
+	// project to protect, and the new-or-empty rule still guards the output.
+	if _, err := os.Stat(filepath.Join(projectRoot, config.ProjectFileName)); err != nil {
+		if os.IsNotExist(err) {
+			return false, nil
+		}
+		return false, fmt.Errorf("stat project file: %w", err)
+	}
 	project, err := os.Stat(projectRoot)
 	if err != nil {
 		return false, fmt.Errorf("stat project root: %w", err)

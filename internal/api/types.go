@@ -489,14 +489,14 @@ func (b *Blog) UnmarshalJSON(data []byte) error {
 
 // BlogPost represents a blog post.
 type BlogPost struct {
-	ID          string     `json:"id"`
-	Title       string     `json:"title"`
-	Slug        string     `json:"slug,omitempty"`
-	TextContent string     `json:"text_content,omitempty"`
-	Status      string     `json:"status,omitempty"`
-	Author      string     `json:"author,omitempty"`
-	CreatedAt   *time.Time `json:"created_at,omitempty"`
-	UpdatedAt   *time.Time `json:"updated_at,omitempty"`
+	ID          string      `json:"id"`
+	Title       string      `json:"title"`
+	Slug        string      `json:"slug,omitempty"`
+	TextContent string      `json:"text_content,omitempty"`
+	Status      string      `json:"status,omitempty"`
+	Author      *BlogAuthor `json:"author,omitempty"`
+	CreatedAt   *time.Time  `json:"created_at,omitempty"`
+	UpdatedAt   *time.Time  `json:"updated_at,omitempty"`
 }
 
 // CollectionImage represents an image attached to a collection.

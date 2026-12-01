@@ -364,3 +364,27 @@ func TestEntryMarshalExtraCreatedAtLeaksWhenTimestampNil(t *testing.T) {
 		t.Fatalf("expected Extra's created_at to leak through when struct field is nil, got %v", m["created_at"])
 	}
 }
+
+func TestBlogPostUnmarshalAuthorShapes(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		author string
+		want   string
+	}{
+		{name: "resolved user", author: `{"id":"u1","url":"https://api.nimbu.io/users/u1","name":"Ada Lovelace","email":"ada@example.com"}`, want: "Ada Lovelace"},
+		{name: "user without name", author: `{"id":"u1","firstname":"Ada","lastname":"Lovelace"}`, want: "Ada Lovelace"},
+		{name: "reference", author: `{"__type":"Reference","className":"users","id":"u1"}`, want: "u1"},
+		{name: "legacy string", author: `"Ada"`, want: "Ada"},
+		{name: "null", author: `null`, want: ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var post BlogPost
+			if err := json.Unmarshal([]byte(`{"id":"p1","title":"Hello","author":`+tc.author+`}`), &post); err != nil {
+				t.Fatalf("unmarshal blog post: %v", err)
+			}
+			if got := post.Author.DisplayName(); got != tc.want {
+				t.Fatalf("author = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

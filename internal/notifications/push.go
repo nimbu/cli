@@ -5,40 +5,42 @@ import (
 	"fmt"
 	"net/url"
 	"sort"
+	"strings"
 
 	"github.com/nimbu/cli/internal/api"
 	"github.com/nimbu/cli/internal/output"
 )
 
-// BuildNotifications reads disk templates and converts them to API notifications.
-func BuildNotifications(root string, only map[string]struct{}, allowedLocales map[string]struct{}) ([]api.Notification, error) {
-	templates, err := ReadTemplates(root, only, allowedLocales)
+// BuildNotifications reads disk templates and converts them to API
+// notifications. It also returns the non-locale directories it skipped.
+func BuildNotifications(root string, only map[string]struct{}, allowedLocales map[string]struct{}) ([]api.Notification, []string, error) {
+	templates, skipped, err := ReadTemplates(root, only, allowedLocales)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	items := make([]api.Notification, 0, len(templates))
 	for _, template := range templates {
 		items = append(items, template.ToNotification())
 	}
-	return items, nil
+	return items, skipped, nil
 }
 
 // Push uploads local notifications using safe upsert semantics.
 func Push(ctx context.Context, client *api.Client, root string, allowedLocales map[string]struct{}, only map[string]struct{}) (PushResult, error) {
-	items, err := BuildNotifications(root, only, allowedLocales)
+	items, skipped, err := BuildNotifications(root, only, allowedLocales)
 	if err != nil {
 		return PushResult{}, err
 	}
 
-	result := PushResult{Root: root}
+	result := PushResult{Root: root, Skipped: skipped}
 	task := output.ProgressFromContext(ctx).Counter("push notifications", int64(len(items)))
 	for _, notification := range items {
 		task.SetLabel("push " + notification.Slug)
 		path := "/notifications/" + url.PathEscape(notification.Slug)
 
-		var stored api.Notification
+		var existing, stored api.Notification
 		action := "create"
-		if err := client.Get(ctx, path, &stored); err == nil {
+		if err := client.Get(ctx, path, &existing); err == nil {
 			if err := client.Put(ctx, path, ToNotificationPayload(fromNotification(notification)), &stored); err != nil {
 				task.Fail(err)
 				return PushResult{}, fmt.Errorf("update %s: %w", notification.Slug, err)
@@ -55,6 +57,7 @@ func Push(ctx context.Context, client *api.Client, root string, allowedLocales m
 		}
 
 		result.Actions = append(result.Actions, PushAction{Action: action, Slug: notification.Slug})
+		result.Warnings = append(result.Warnings, translationWarnings(notification, stored)...)
 		task.Add(1)
 	}
 	sort.SliceStable(result.Actions, func(i, j int) bool {
@@ -62,6 +65,44 @@ func Push(ctx context.Context, client *api.Client, root string, allowedLocales m
 	})
 	task.Done("done")
 	return result, nil
+}
+
+// translationWarnings reads back the translations the API echoed after a
+// push and reports locales whose subject or text did not take. HTML is not
+// compared: the API may sanitize markup, which would make every push look
+// like a mismatch. Older responses without a translations map are trusted.
+func translationWarnings(sent, stored api.Notification) []string {
+	if len(sent.Translations) == 0 || stored.Translations == nil {
+		return nil
+	}
+	locales := make([]string, 0, len(sent.Translations))
+	for locale := range sent.Translations {
+		locales = append(locales, locale)
+	}
+	sort.Strings(locales)
+
+	var warnings []string
+	for _, locale := range locales {
+		got, ok := stored.Translations[locale]
+		if !ok {
+			warnings = append(warnings, fmt.Sprintf("%s: %s translation missing from the API response after push", sent.Slug, locale))
+			continue
+		}
+		var differ []string
+		for _, field := range []string{"subject", "text"} {
+			want := strings.TrimSpace(stringValue(sent.Translations[locale][field]))
+			if want == "" {
+				continue
+			}
+			if strings.TrimSpace(stringValue(got[field])) != want {
+				differ = append(differ, field)
+			}
+		}
+		if len(differ) > 0 {
+			warnings = append(warnings, fmt.Sprintf("%s: %s translation was not stored (%s differ after push)", sent.Slug, locale, strings.Join(differ, ", ")))
+		}
+	}
+	return warnings
 }
 
 // ToNotificationPayload converts one local template into API payload form.
