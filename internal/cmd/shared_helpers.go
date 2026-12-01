@@ -33,7 +33,7 @@ func resolveProjectRoot() (string, config.ProjectConfig, error) {
 
 func newAPIClientForBase(ctx context.Context, baseURL string, site string) (*api.Client, error) {
 	flags := ctx.Value(rootFlagsKey{}).(*RootFlags)
-	client, err := newAuthenticatedClient(ctx, baseURL)
+	client, err := newAuthenticatedClient(ctx, baseURL, true)
 	if err != nil {
 		return nil, err
 	}

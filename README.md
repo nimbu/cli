@@ -964,6 +964,22 @@ nimbu themes sync --build
 nimbu themes sync --all --prune --dry-run
 ```
 
+#### Pull into a separate directory
+
+`themes pull`, `apps code pull`, and `notifications pull` accept
+`--output-dir <path>`. Each command reads the usual project configuration and
+writes the same project-relative layout under the chosen directory.
+Relative output paths are resolved from the current working directory.
+
+With `--readonly` or `NIMBU_READONLY`, the output directory must be new or
+empty and resolve outside the project. A readonly pull uses the current access
+token and skips OAuth session refresh. Without readonly mode, pull can overwrite
+files in an existing output directory.
+
+```bash
+nimbu --readonly themes pull --output-dir /tmp/nimbu-theme-snapshot
+```
+
 ### Mail Template Sync
 
 `nimbu notifications pull` and `nimbu notifications push` sync notification

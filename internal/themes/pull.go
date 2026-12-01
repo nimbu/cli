@@ -9,6 +9,7 @@ import (
 
 	"github.com/nimbu/cli/internal/api"
 	"github.com/nimbu/cli/internal/output"
+	"github.com/nimbu/cli/internal/pullfs"
 )
 
 // PullResult reports files written by a pull operation.
@@ -18,12 +19,16 @@ type PullResult struct {
 	TimelineRendered bool     `json:"-"`
 }
 
-// PullOptions narrows pull scope.
-type PullOptions = Options
+// PullOptions controls pull scope and the optional output directory.
+type PullOptions struct {
+	Options
+	OutputDir *os.Root
+}
 
 // RunPull downloads managed remote files into the local project.
-func RunPull(ctx context.Context, client *api.Client, cfg Config, opts Options) (PullResult, error) {
+func RunPull(ctx context.Context, client *api.Client, cfg Config, opts PullOptions) (PullResult, error) {
 	result := PullResult{Theme: cfg.Theme}
+	dest := pullfs.Directory{Path: cfg.ProjectRoot, Root: opts.OutputDir}
 
 	remoteResources, err := FetchRemoteResources(ctx, client, cfg.Theme)
 	if err != nil {
@@ -36,7 +41,7 @@ func RunPull(ctx context.Context, client *api.Client, cfg Config, opts Options) 
 			scoped = append(scoped, resource)
 		}
 	}
-	filtered, err := FilterResources(cfg, scoped, opts)
+	filtered, err := FilterResources(cfg, scoped, opts.Options)
 	if err != nil {
 		return result, err
 	}
@@ -100,8 +105,8 @@ func RunPull(ctx context.Context, client *api.Client, cfg Config, opts Options) 
 			}
 			return result, fmt.Errorf("read %s: %w", resource.DisplayPath, err)
 		}
-		target := filepath.Join(cfg.ProjectRoot, filepath.FromSlash(projectPath))
-		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+		target := filepath.FromSlash(projectPath)
+		if err := dest.MkdirAll(filepath.Dir(target)); err != nil {
 			if tl != nil {
 				tl.FileFailed(resource.DisplayPath, err.Error())
 				tl.ErrorFooter()
@@ -109,7 +114,7 @@ func RunPull(ctx context.Context, client *api.Client, cfg Config, opts Options) 
 			}
 			return result, err
 		}
-		if err := os.WriteFile(target, content, 0o644); err != nil {
+		if err := dest.WriteFile(target, content); err != nil {
 			if tl != nil {
 				tl.FileFailed(resource.DisplayPath, err.Error())
 				tl.ErrorFooter()

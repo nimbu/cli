@@ -52,7 +52,7 @@ func TestRunPullMapsAssetsByLongestRemoteBasePrefix(t *testing.T) {
 	assetURL = srv.URL
 
 	client := api.New(srv.URL, "token")
-	result, err := RunPull(context.Background(), client, cfg, Options{})
+	result, err := RunPull(context.Background(), client, cfg, PullOptions{})
 	if err != nil {
 		t.Fatalf("run pull: %v", err)
 	}

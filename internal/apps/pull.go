@@ -12,11 +12,13 @@ import (
 
 	"github.com/nimbu/cli/internal/api"
 	"github.com/nimbu/cli/internal/output"
+	"github.com/nimbu/cli/internal/pullfs"
 )
 
 // PullOptions controls app-code pull scope.
 type PullOptions struct {
-	Only []string
+	Only      []string
+	OutputDir *os.Root
 }
 
 // PullResult is emitted by apps code pull.
@@ -29,6 +31,7 @@ type PullResult struct {
 
 // Pull downloads remote app code files into the configured local app directory.
 func Pull(ctx context.Context, client *api.Client, app AppConfig, opts PullOptions) (PullResult, error) {
+	dest := pullfs.Directory{Path: app.ProjectRoot, Root: opts.OutputDir}
 	remoteFiles, err := api.List[api.AppCodeFile](ctx, client, "/apps/"+url.PathEscape(app.ID)+"/code")
 	if err != nil {
 		return PullResult{}, err
@@ -53,17 +56,18 @@ func Pull(ctx context.Context, client *api.Client, app AppConfig, opts PullOptio
 			task.Fail(err)
 			return result, err
 		}
-		localPath, target, err := appCodeTargetPath(app, name)
+		localPath, err := appCodeLocalPath(app, name)
 		if err != nil {
 			task.Fail(err)
 			return result, err
 		}
 		task.SetLabel("write " + name)
-		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+		target := filepath.FromSlash(localPath)
+		if err := dest.MkdirAll(filepath.Dir(target)); err != nil {
 			task.Fail(err)
 			return result, err
 		}
-		if err := os.WriteFile(target, []byte(file.Code), 0o644); err != nil {
+		if err := dest.WriteFile(target, []byte(file.Code)); err != nil {
 			task.Fail(err)
 			return result, err
 		}
@@ -151,22 +155,14 @@ func safeRemoteName(raw string) (string, error) {
 	return name, nil
 }
 
-func appCodeTargetPath(app AppConfig, name string) (string, string, error) {
+func appCodeLocalPath(app AppConfig, name string) (string, error) {
 	dirPrefix := normalizePath(app.Dir)
 	if dirPrefix == "." {
 		dirPrefix = ""
 	}
 	localPath := normalizePath(path.Join(dirPrefix, name))
-	if localPath == "" || localPath == "." || filepath.IsAbs(localPath) || strings.HasPrefix(localPath, "/") || strings.HasPrefix(localPath, "../") {
-		return "", "", fmt.Errorf("unsafe app code local path %q", localPath)
+	if localPath == "." || !filepath.IsLocal(filepath.FromSlash(localPath)) {
+		return "", fmt.Errorf("unsafe app code local path %q", localPath)
 	}
-	target := filepath.Join(app.ProjectRoot, filepath.FromSlash(localPath))
-	rel, err := filepath.Rel(app.ProjectRoot, target)
-	if err != nil {
-		return "", "", err
-	}
-	if rel == ".." || filepath.IsAbs(rel) || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return "", "", fmt.Errorf("unsafe app code local path %q", localPath)
-	}
-	return localPath, target, nil
+	return localPath, nil
 }
