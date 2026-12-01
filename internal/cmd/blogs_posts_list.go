@@ -64,10 +64,13 @@ func (c *BlogPostsListCmd) Run(ctx context.Context, flags *RootFlags) error {
 	if err != nil {
 		return fmt.Errorf("project article locale: %w", err)
 	}
+	for i := range posts {
+		posts[i]["author"] = documents[i].Value.Author.DisplayName()
+	}
 
-	plainFields := []string{"id", "slug", "title"}
-	tableFields := []string{"id", "slug", "title", "status"}
-	tableHeaders := []string{"ID", "SLUG", "TITLE", "STATUS"}
+	plainFields := []string{"id", "slug", "title", "author"}
+	tableFields := []string{"id", "slug", "title", "status", "author"}
+	tableHeaders := []string{"ID", "SLUG", "TITLE", "STATUS", "AUTHOR"}
 
 	if mode.Plain {
 		return output.PlainFromSlice(ctx, posts, listOutputFields(&c.QueryFlags, plainFields))
