@@ -124,7 +124,10 @@ Human and plain output overlay the selected translation recursively; missing
 translated fields fall back to the default-locale value. On `pages get`,
 `pages get --outline` and `pages items`, `--json` projects the locale too
 (`pages get --locale en --json` returns the EN content) while keeping the
-`translations` map. Other resources return the raw document under `--json`.
+`translations` map. `notifications get --locale xx --json` also returns the
+`xx` translation at top level, plus `locale` and `fallback`; `fallback: true`
+(and a stderr warning) means `xx` has no translation of its own and the text is
+the default language. Other resources return the raw document under `--json`.
 Canonically equivalent keys such as `nl_BE` and `nl-BE` match during projection.
 
 Use a nested `translations` object to write several locales in one

@@ -368,6 +368,12 @@ response, including every `translations` map. Human and plain output
 recursively overlay the selected locale and fall back to the default value when
 a translated field is absent.
 
+`notifications get --locale xx --json` is the exception: the API always serves
+a notification's top-level fields in the default language, so the CLI returns
+the `xx` translation at top level and adds `locale` and `fallback`. When the
+locale has no translation of its own, `fallback` is `true` and a warning goes to
+stderr in every output mode.
+
 ## Commands
 
 `nimbu --help` is the authoritative list; this is its overview:
