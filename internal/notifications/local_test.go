@@ -136,3 +136,22 @@ func writeLocalTestFile(t *testing.T, path, contents string) {
 		t.Fatal(err)
 	}
 }
+
+func TestReadTemplatesReadsTranslationsForSlugsSortedBeforeLocaleDirectory(t *testing.T) {
+	root := t.TempDir()
+	writeLocalTestFile(t, filepath.Join(root, "confirmation.txt"), "---\nname: Confirmation\ndescription: desc\nsubject: Hello\n---\n\nBody")
+	writeLocalTestFile(t, filepath.Join(root, "fr", "confirmation.txt"), "---\nsubject: Bonjour\n---\n\nCorps")
+	writeLocalTestFile(t, filepath.Join(root, "fr", "confirmation.html"), "<p>Corps</p>")
+
+	templates, _, err := ReadTemplates(root, nil, AllowedLocales([]string{"nl", "fr"}))
+	if err != nil {
+		t.Fatalf("read templates: %v", err)
+	}
+	if len(templates) != 1 {
+		t.Fatalf("templates = %#v", templates)
+	}
+	want := Translation{Subject: "Bonjour", Text: "Corps", HTML: "<p>Corps</p>"}
+	if got := templates[0].Translations["fr"]; got != want {
+		t.Fatalf("fr translation = %#v, want %#v", got, want)
+	}
+}

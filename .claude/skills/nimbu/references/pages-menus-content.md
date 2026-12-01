@@ -495,7 +495,7 @@ Downloads all notifications into `content/notifications/`. Locale directories ar
 
 `nimbu notifications push [--only slug1 --only slug2]`
 
-Reads local templates, validates locale directories against the site's configured locales (falls back to a built-in allowlist of 38 ISO codes), and upserts via the API. Non-locale subdirectories (e.g. Premailer/MJML `source/`) are skipped with a warning and listed under `skipped` in `--json`; a locale-shaped directory (`xx`, `xx-YY`) the site does not support is an error. Each template is checked for existence first -- existing ones are updated, missing ones are created.
+Reads local templates, validates locale directories against the site's configured locales (falls back to a built-in allowlist of 38 ISO codes), and upserts via the API. Non-locale subdirectories (e.g. Premailer/MJML `source/`) are skipped with a warning and listed under `skipped` in `--json`; a locale-shaped directory (`xx`, `xx-YY`) the site does not support is an error. Each locale directory's `<slug>.txt`/`.html` is sent as `translations.<locale>` (subject from its front matter). When the API echoes translations back, push compares subject and text per locale and warns on stderr (and under `warnings` in `--json`) for any locale that did not take. Each template is checked for existence first -- existing ones are updated, missing ones are created.
 
 ## Mails (`nimbu mails`)
 

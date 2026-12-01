@@ -54,27 +54,33 @@ func ReadTemplates(root string, only map[string]struct{}, allowedLocales map[str
 		return nil, nil, err
 	}
 
-	var templates []Template
+	// Collect locale directories before reading any template: os.ReadDir
+	// sorts by name, so "confirmation.txt" comes before "fr/".
 	var locales, skipped []string
 	for _, entry := range entries {
-		if entry.IsDir() {
-			locale := entry.Name()
-			if strings.HasPrefix(locale, ".") {
-				continue
-			}
-			if _, ok := allowedLocales[locale]; ok {
-				locales = append(locales, locale)
-				continue
-			}
-			if !localeDirPattern.MatchString(locale) {
-				// Premailer/MJML sources and other build inputs live next to
-				// the templates; they are not translations.
-				skipped = append(skipped, locale)
-				continue
-			}
-			return nil, nil, fmt.Errorf("%s: unsupported locale directory %q", root, locale)
+		if !entry.IsDir() {
+			continue
 		}
-		if filepath.Ext(entry.Name()) != ".txt" {
+		locale := entry.Name()
+		if strings.HasPrefix(locale, ".") {
+			continue
+		}
+		if _, ok := allowedLocales[locale]; ok {
+			locales = append(locales, locale)
+			continue
+		}
+		if !localeDirPattern.MatchString(locale) {
+			// Premailer/MJML sources and other build inputs live next to
+			// the templates; they are not translations.
+			skipped = append(skipped, locale)
+			continue
+		}
+		return nil, nil, fmt.Errorf("%s: unsupported locale directory %q", root, locale)
+	}
+
+	var templates []Template
+	for _, entry := range entries {
+		if entry.IsDir() || filepath.Ext(entry.Name()) != ".txt" {
 			continue
 		}
 

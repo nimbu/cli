@@ -203,3 +203,82 @@ func TestNotificationsPushSkipsPremailerSourceDirectory(t *testing.T) {
 		t.Fatalf("stderr = %q, want %q", errOut.String(), want)
 	}
 }
+
+// confirmation sorts before the fr/ directory; translations must not depend
+// on the order os.ReadDir returns entries in.
+func TestNotificationsPushSendsTranslationsForEveryLocaleDirectory(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		echo     string
+		warnings []string
+	}{
+		{name: "stored", echo: "sent"},
+		{name: "api ignored translation", echo: `{"slug":"confirmation","translations":{"fr":{"subject":"Ancien","text":"Ancien corps"}}}`, warnings: []string{"confirmation: fr translation was not stored (subject, text differ after push)"}},
+		{name: "api does not echo translations", echo: `{"slug":"confirmation"}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var bodies []map[string]any
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch {
+				case r.Method == http.MethodGet && r.URL.Path == "/notifications/confirmation":
+					_, _ = w.Write([]byte(`{"slug":"confirmation"}`))
+				case r.Method == http.MethodPut && r.URL.Path == "/notifications/confirmation":
+					var body map[string]any
+					if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+						t.Errorf("decode put body: %v", err)
+					}
+					bodies = append(bodies, body)
+					if tc.echo == "sent" {
+						_ = json.NewEncoder(w).Encode(body)
+						return
+					}
+					_, _ = w.Write([]byte(tc.echo))
+				default:
+					http.NotFound(w, r)
+				}
+			}))
+			defer srv.Close()
+
+			ctx, out, errOut := newNotificationSyncTestContext(t, srv.URL)
+			ctx = output.WithMode(ctx, output.Mode{JSON: true})
+			withTempCWD(t, t.TempDir(), func() {
+				root := filepath.Join("content", "notifications")
+				writePullTestFile(t, filepath.Join(root, "confirmation.txt"), "---\ndescription: Confirm\nname: Confirmation\nsubject: Bevestiging\n---\n\nBody")
+				writePullTestFile(t, filepath.Join(root, "confirmation.html"), "<p>Body</p>")
+				writePullTestFile(t, filepath.Join(root, "fr", "confirmation.txt"), "---\nsubject: Confirmation FR\n---\n\nCorps")
+				writePullTestFile(t, filepath.Join(root, "fr", "confirmation.html"), "<p>Corps</p>")
+
+				if err := (&NotificationsPushCmd{Only: []string{"confirmation"}}).Run(ctx, &RootFlags{Site: "demo"}); err != nil {
+					t.Fatalf("run push: %v", err)
+				}
+			})
+
+			if len(bodies) != 1 {
+				t.Fatalf("PUT count = %d, want 1", len(bodies))
+			}
+			if bodies[0]["subject"] != "Bevestiging" || bodies[0]["text"] != "Body" || bodies[0]["html"] != "<p>Body</p>" {
+				t.Fatalf("default-language fields changed: %#v", bodies[0])
+			}
+			translations, _ := bodies[0]["translations"].(map[string]any)
+			fr, _ := translations["fr"].(map[string]any)
+			if fr["subject"] != "Confirmation FR" || fr["text"] != "Corps" || fr["html"] != "<p>Corps</p>" {
+				t.Fatalf("fr translation in PUT body = %#v, want subject/text/html from fr/", translations)
+			}
+
+			var result struct {
+				Warnings []string `json:"warnings"`
+			}
+			if err := json.Unmarshal([]byte(out.String()), &result); err != nil {
+				t.Fatalf("decode push result %q: %v", out.String(), err)
+			}
+			if strings.Join(result.Warnings, "\n") != strings.Join(tc.warnings, "\n") {
+				t.Fatalf("warnings = %q, want %q", result.Warnings, tc.warnings)
+			}
+			for _, warning := range tc.warnings {
+				if !strings.Contains(errOut.String(), "warning: "+warning) {
+					t.Fatalf("stderr = %q, want warning %q", errOut.String(), warning)
+				}
+			}
+		})
+	}
+}
