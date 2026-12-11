@@ -1037,6 +1037,17 @@ selected nor on the server yet. `--sync` also
 deletes remote files that no longer exist locally. `--only` can be repeated and
 each value may be comma-separated.
 
+A `.nimbuignore` file in the app's `dir` keeps files out of `apps push` and
+`release`, using `.gitignore` syntax with paths relative to that `dir`. Use it
+for dev tooling that lives next to the cloud code, such as Jest specs and
+`node_modules`:
+
+```gitignore
+node_modules/
+test/
+*.spec.js
+```
+
 `nimbu apps code pull` pulls remote cloud code files for the selected configured
 app into its local `dir`. `--only` accepts either remote names (`main.js`) or
 project-relative paths (`code/main.js`). Pull overwrites selected local files but
