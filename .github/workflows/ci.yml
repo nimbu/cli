@@ -92,8 +92,9 @@ jobs:
   # Known vulnerabilities in reachable code, Go standard library included: the release
   # binaries are built with the Go version in go.mod, so a stale one ships its CVEs.
   # Per OS on native runners: the keyring backends differ (Keychain via cgo, WinCred, Secret
-  # Service), and so do the dependencies that end up in each release binary.
-  govulncheck-scan:
+  # Service), and so do the dependencies that end up in each release binary. Each leg is its
+  # own required check: an aggregate `needs` job can read success for a leg that never ran.
+  govulncheck:
     name: govulncheck / ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -112,18 +113,6 @@ jobs:
 
       - name: Run govulncheck
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
-
-  # One stable required check for the whole matrix.
-  govulncheck:
-    name: govulncheck
-    if: always()
-    needs: govulncheck-scan
-    runs-on: ubuntu-latest
-    steps:
-      - name: All platforms clean
-        env:
-          RESULT: ${{ needs.govulncheck-scan.result }}
-        run: test "$RESULT" = success
 
   codeql:
     name: codeql / ${{ matrix.language }}
