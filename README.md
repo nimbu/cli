@@ -87,6 +87,17 @@ gh attestation verify "nimbu_${VERSION}_darwin_arm64.tar.gz" \
   --source-ref "refs/tags/v$VERSION"
 ```
 
+Each archive also carries its SBOM as a signed attestation. To verify it and extract the SBOM:
+
+```sh
+gh attestation verify "nimbu_${VERSION}_darwin_arm64.tar.gz" \
+  --repo nimbu/cli \
+  --signer-workflow nimbu/cli/.github/workflows/release.yml \
+  --source-ref "refs/tags/v$VERSION" \
+  --predicate-type https://cyclonedx.org/bom \
+  --format json --jq '.[0].verificationResult.statement.predicate' > sbom.cdx.json
+```
+
 ### Build from Source
 
 ```bash
