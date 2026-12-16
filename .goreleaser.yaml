@@ -60,6 +60,21 @@ sboms:
       - "{{ .ArtifactName }}.cdx.json"
     args: ["$artifact", "--output", "cyclonedx-json=$document"]
 
+# Keyless cosign signature over checksums.txt (CRA Annex I part I). checksums.txt lists every
+# archive and SBOM, so this one signature covers them all. The certificate comes from the
+# GitHub Actions OIDC token of the release workflow: no signing key to manage. The bundle
+# (certificate + signature + Rekor entry) is attached as checksums.txt.sigstore.json.
+# Needs `id-token: write`; local snapshot builds run with --skip=sign.
+signs:
+  - cmd: cosign
+    signature: "${artifact}.sigstore.json"
+    args:
+      - "sign-blob"
+      - "--bundle=${signature}"
+      - "${artifact}"
+      - "--yes"
+    artifacts: checksum
+
 changelog:
   sort: asc
   filters:

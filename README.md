@@ -49,6 +49,45 @@ Available for:
 - **Linux**: amd64 & arm64 (tar.gz)
 - **Windows**: amd64 & arm64 (zip)
 
+Each archive comes with a CycloneDX SBOM (`<archive>.cdx.json`), and `checksums.txt` lists the
+SHA-256 of every archive and SBOM.
+
+### Verifying releases
+
+Releases after v0.5.6 are signed with [Cosign](https://docs.sigstore.dev/cosign/overview/) using
+[keyless signatures](https://docs.sigstore.dev/cosign/keyless/) and carry a
+[GitHub artifact attestation](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations)
+(SLSA build provenance). Both are issued to the release workflow of this repository; there is no
+signing key. Download the archive for your platform with the checksum file and its signature:
+
+```sh
+VERSION=0.5.7  # the release to verify, without the leading v
+gh release download "v$VERSION" --repo nimbu/cli \
+  -p checksums.txt -p checksums.txt.sigstore.json -p "nimbu_${VERSION}_darwin_arm64.tar.gz"
+```
+
+To verify the checksum file, then the archive against it:
+
+```sh
+cosign verify-blob \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-identity "https://github.com/nimbu/cli/.github/workflows/release.yml@refs/tags/v$VERSION" \
+  --bundle checksums.txt.sigstore.json \
+  checksums.txt
+
+sha256sum --check --ignore-missing checksums.txt  # macOS: shasum -a 256 --check --ignore-missing checksums.txt
+```
+
+Or, with the GitHub CLI, verify the build provenance of the archive (or of its `.cdx.json` SBOM)
+directly:
+
+```sh
+gh attestation verify "nimbu_${VERSION}_darwin_arm64.tar.gz" \
+  --repo nimbu/cli \
+  --signer-workflow nimbu/cli/.github/workflows/release.yml \
+  --source-ref "refs/tags/v$VERSION"
+```
+
 ### Build from Source
 
 ```bash
