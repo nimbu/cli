@@ -73,8 +73,7 @@ cosign verify-blob \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --certificate-identity "https://github.com/nimbu/cli/.github/workflows/release.yml@refs/tags/v$VERSION" \
   --bundle checksums.txt.sigstore.json \
-  checksums.txt
-
+  checksums.txt &&
 sha256sum --check --ignore-missing checksums.txt  # macOS: shasum -a 256 --check --ignore-missing checksums.txt
 ```
 
