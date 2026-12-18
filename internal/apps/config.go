@@ -55,7 +55,8 @@ func ResolveApp(candidates []AppConfig, requested string) (AppConfig, error) {
 	return AppConfig{}, fmt.Errorf("multiple apps configured; pass --app")
 }
 
-// CollectFiles returns all files under dir matching glob, project-root relative.
+// CollectFiles returns all files under dir matching glob, project-root relative,
+// except those excluded by the dir's .nimbuignore.
 func CollectFiles(app AppConfig) ([]string, error) {
 	dir := filepath.Join(app.ProjectRoot, filepath.FromSlash(strings.TrimSpace(app.Dir)))
 	// normalizePath turns "" into ".", so apply the default before normalizing.
@@ -68,19 +69,23 @@ func CollectFiles(app AppConfig) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	ignore, err := loadIgnoreRules(dir)
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", IgnoreFileName, err)
+	}
 
 	var files []string
 	err = filepath.WalkDir(dir, func(current string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
 		}
-		if entry.IsDir() {
-			if strings.HasPrefix(entry.Name(), ".") && current != dir {
-				return filepath.SkipDir
-			}
+		if current == dir && entry.IsDir() {
 			return nil
 		}
-		if !entry.Type().IsRegular() {
+		if entry.IsDir() && strings.HasPrefix(entry.Name(), ".") {
+			return filepath.SkipDir
+		}
+		if !entry.IsDir() && !entry.Type().IsRegular() {
 			return nil
 		}
 		rel, err := filepath.Rel(app.ProjectRoot, current)
@@ -94,7 +99,13 @@ func CollectFiles(app AppConfig) ([]string, error) {
 			within = strings.TrimPrefix(rel, dirPrefix)
 			within = strings.TrimPrefix(within, "/")
 		}
-		if matcher(within) {
+		if entry.IsDir() {
+			if ignore.Match(within, true) {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if matcher(within) && !ignore.Match(within, false) {
 			files = append(files, rel)
 		}
 		return nil

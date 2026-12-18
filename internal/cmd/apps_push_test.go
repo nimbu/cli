@@ -94,3 +94,31 @@ func TestAppsPushOnlyRefusesUnuploadedDependencies(t *testing.T) {
 		t.Fatalf("expected no writes before failing, got %v", got)
 	}
 }
+
+// Regression: the TypeScript toolbelt filtered pushes through the app dir's
+// .nimbuignore; the Go port uploaded node_modules and test files with them.
+func TestAppsPushSkipsNimbuignoredFiles(t *testing.T) {
+	root := writeAppsPushProject(t, map[string]string{
+		"code/.nimbuignore":                    "node_modules/\ntest/\n*.spec.js\n",
+		"code/main.js":                         "require('./articles');",
+		"code/articles.js":                     "module.exports = {};",
+		"code/articles.spec.js":                "require('@nimbu/testing');",
+		"code/test/fixtures/helper.js":         "module.exports = {};",
+		"code/node_modules/jest/build/jest.js": "module.exports = {};",
+	})
+	srv, writes := appsPushServer(t, `[]`)
+	ctx := newAppsTestContext(t, srv.URL)
+
+	withTempCWD(t, root, func() {
+		if err := (&AppsPushCmd{}).Run(ctx, &RootFlags{Site: "demo", APIURL: srv.URL}); err != nil {
+			t.Fatalf("push: %v", err)
+		}
+	})
+	want := []string{
+		"POST /apps/storefront/code",
+		"POST /apps/storefront/code",
+	}
+	if got := writes(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("writes = %v, want %v", got, want)
+	}
+}

@@ -219,6 +219,7 @@ Apps are filtered by active host and site -- only matching entries are visible.
 - Files are uploaded dependencies-first, `main.js` last (see Dependency ordering)
 - `--sync` deletes remote files missing locally (cannot combine with explicit file list)
 - `--only` project-relative paths restrict the upload set; values can be comma-separated and the flag can be repeated
+- A `.nimbuignore` in the app `dir` (`.gitignore` syntax, paths relative to `dir`) excludes files such as `node_modules/`, `test/` or `*.spec.js` from push and `release`
 
 Example: `nimbu apps push --app storefront --only code/main.js,code/hooks.js --only code/jobs/*.js`
 
